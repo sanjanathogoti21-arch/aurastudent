@@ -1138,7 +1138,7 @@ Object.assign(A,{
  remSnooze:el=>{const r=REM.splice(+el.dataset.arg,1)[0];showRems();if(r)setTimeout(()=>{REM.push(r);showRems();beep()},600000);toast('Snoozed for 10 minutes')},
  remTest:()=>{fireRem('test:'+Date.now(),'Reminders are working','This is what an upcoming class or deadline will look like.')},
  remBrowser:()=>{try{if(!('Notification' in window)){toast('This browser cannot show system alerts. In-app reminders still work.');return}
-   Notification.requestPermission().then(p=>toast(p==='granted'?'Browser alerts are on':'Browser alerts are blocked here. Use Get phone alerts instead.')).catch(()=>toast('Browser alerts are blocked here. Use Get phone alerts instead.'))}catch(e){toast('Browser alerts are blocked here. Use Get phone alerts instead.')}}
+   Notification.requestPermission().then(p=>{toast(p==='granted'?'Browser alerts are on':p==='denied'?'This site is on Block in your browser. Click the lock icon by the address, set Notifications to Allow, then try again.':'You did not choose Allow. Try again.');if(p==='granted'&&UI.view==='profile')render()}).catch(()=>toast('Browser alerts are blocked here. Use Get phone alerts instead.'))}catch(e){toast('Browser alerts are blocked here. Use Get phone alerts instead.')}}
 });
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const fn=A[el.dataset.act];if(fn)fn(el,e)});
 document.addEventListener('submit',e=>{const f=e.target.closest('[data-form]');if(!f)return;e.preventDefault();const fn=F[f.dataset.form];if(fn)fn(new FormData(f),f,e)});
@@ -2614,7 +2614,7 @@ const pushBase=()=>PUSH_SERVER.replace(/\/+$/,'');
 const b64uToU8=s=>{const p=s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4),r=atob(p),u=new Uint8Array(r.length);for(let i=0;i<r.length;i++)u[i]=r.charCodeAt(i);return u};
 const u8ToB64u=u=>{u=new Uint8Array(u);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const u8cat=(...a)=>{const o=new Uint8Array(a.reduce((n,x)=>n+x.length,0));let i=0;for(const x of a){o.set(x,i);i+=x.length}return o};
-const pushErr=e=>{const m=e&&e.message;return(!m||m==='Failed to fetch'||m==='Load failed'||m==='NetworkError when attempting to fetch resource.')?'Could not reach the AuraStudent server. Check your connection and try again.':m};
+const pushErr=e=>{const m=e&&e.message;if(e&&e.name==='NotAllowedError')return 'The browser refused notifications for this site. Allow them in the site settings and try again.';if(e&&e.name==='AbortError')return 'Your browser could not reach its push service. Chrome, Edge and Firefox work; Brave needs Settings > Privacy > Use Google services for push messaging turned on.';return(!m||m==='Failed to fetch'||m==='Load failed'||m==='NetworkError when attempting to fetch resource.')?'Could not reach the AuraStudent server. Check your connection and try again.':m};
 async function pushApi(path,body){
   let r;try{r=await fetch(pushBase()+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){throw new Error(pushErr(e))}
   let j={};try{j=await r.json()}catch(e){}
@@ -2670,7 +2670,7 @@ const pushLater=()=>{clearTimeout(pushT);pushT=setTimeout(()=>pushSync(false),25
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&PU().on&&Date.now()-PU().last>20*60000)pushSync(false)});
 setTimeout(()=>{if(PU().on)pushSync(false)},3000);
 function pushCard(){
-  const P=PU(),on=P.on;
+  const P=PU(),on=P.on;try{if(!on&&Notification.permission==='granted'&&/Block|blocked|closed the permission/.test(P.err||''))P.err=''}catch(e){}
   return `<section class="card" aria-labelledby="pu-h"><header><h2 id="pu-h">Alerts when the app is closed</h2><span class="pill ${on?'ok':''}">${on?'On':'Off'}</span></header>
    <p class="sm muted">Get reminders as normal phone notifications, even when AuraStudent is closed or the screen is off. One tap, nothing to set up. Your reminder text is encrypted on your device, so the server only sees when to deliver it.</p>
    ${on?`<div class="sm" style="margin-top:10px">${P.err?`<span style="color:var(--bad)">${esc(P.err)}</span>`:`${P.count} upcoming alert${P.count===1?'':'s'} scheduled${P.last?', updated '+ago(P.last):''}.`}</div>
@@ -2678,13 +2678,27 @@ function pushCard(){
    :`<div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn pri" data-act="pushOn">Turn on alerts</button></div>${P.err?`<p class="sm" style="color:var(--bad);margin-top:8px">${esc(P.err)}</p>`:''}`}
    <p class="sm faint" style="margin-top:10px">Works in Chrome on Android and in the installed app on iPhone. Delivery depends on your phone's battery settings and network, and is not guaranteed.</p></section>`;
 }
+/* when the user flips the permission in browser settings, pick up from there without a reload */
+function pushPermWatch(){
+  const re=()=>{try{const P=PU();if(!P.on&&'Notification' in window&&Notification.permission==='granted'){const stale=/Block|blocked|closed the permission/.test(P.err||'');
+      if(stale)P.err='';if(UI.pushWant){UI.pushWant=false;A.pushOn();return}
+      if(stale){rawSave();if(UI.view==='profile'&&!$('#modal').innerHTML)render()}}}catch(e){}};
+  try{navigator.permissions&&navigator.permissions.query({name:'notifications'}).then(st=>{st.onchange=re}).catch(()=>{})}catch(e){}
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)re()});window.addEventListener('focus',re);
+}
+pushPermWatch();
 {const _vp10=VIEWS.profile;VIEWS.profile=()=>_vp10()+pushCard()}
 Object.assign(A,{
  pushOn:async()=>{
    const P=PU();
-   if(!('Notification' in window)){toast('This browser cannot show notifications.');return}
-   let perm='default';try{perm=await Notification.requestPermission()}catch(e){}
-   if(perm!=='granted'){P.err='Notifications are blocked. Allow them for this site in your browser settings, then try again.';rawSave();render();return}
+   if(!('Notification' in window)){P.err='This browser cannot show notifications. On iPhone, add the app to the Home Screen first.';rawSave();render();return}
+   let perm=Notification.permission;
+   if(perm!=='granted'){try{perm=await Notification.requestPermission()}catch(e){perm=Notification.permission}}
+   if(perm!=='granted'){
+     UI.pushWant=true;
+     P.err=perm==='denied'?'Your browser has this site on Block, so it will not ask again. Click the lock icon next to the address (on a phone: the three dots, then Site settings), set Notifications to Allow, and come back. This page will notice and continue by itself.':'You closed the permission box without choosing. Tap Turn on alerts again and choose Allow.';
+     rawSave();render();return}
+   UI.pushWant=false;
    try{P.err='';await pushRegister();P.on=true;save();toast('Alerts are on. Setting them up...');await pushSync(true)}
    catch(e){P.on=false;P.err=pushErr(e);rawSave();render();toast('Could not turn on: '+P.err)}
  },
