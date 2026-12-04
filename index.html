@@ -2675,7 +2675,7 @@ function pushCard(){
    <p class="sm muted">Get reminders as normal phone notifications, even when AuraStudent is closed or the screen is off. One tap, nothing to set up. Your reminder text is encrypted on your device, so the server only sees when to deliver it.</p>
    ${on?`<div class="sm" style="margin-top:10px">${P.err?`<span style="color:var(--bad)">${esc(P.err)}</span>`:`${P.count} upcoming alert${P.count===1?'':'s'} scheduled${P.last?', updated '+ago(P.last):''}.`}</div>
     <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn pri" data-act="pushTest">Send a test</button><button class="btn" data-act="pushSyncNow">Refresh</button><button class="btn ghost" data-act="pushOff">Turn off</button></div>`
-   :`<div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn pri" data-act="pushOn">Turn on alerts</button></div>${P.err?`<p class="sm" style="color:var(--bad);margin-top:8px">${esc(P.err)}</p>`:''}`}
+   :`<div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn pri" data-act="pushOn">Turn on alerts</button></div>${P.err?`<p class="sm" style="color:var(--bad);margin-top:8px">${esc(P.err)}</p><p class="sm muted" style="margin-top:6px">Browser alerts depend on a setting I cannot change from here. Phone alerts with the free ntfy app do not need browser permission and work with the screen off.</p><button class="btn sm" data-act="ntfyJump">Use ntfy phone alerts instead</button>`:''}`}
    <p class="sm faint" style="margin-top:10px" id="pu-diag">${(()=>{try{const perm='Notification' in window?Notification.permission:'not supported',app=(matchMedia('(display-mode: standalone)').matches||navigator.standalone)?'installed app':'browser tab',sw='serviceWorker' in navigator?(navigator.serviceWorker.controller?'active':'not active yet'):'not supported',pm='PushManager' in window?'yes':'no';return `Status: permission = ${perm}; running as ${app}; background service = ${sw}; push supported = ${pm}.`}catch(e){return ''}})()}</p>
    <p class="sm faint" style="margin-top:10px">Works in Chrome on Android and in the installed app on iPhone. Delivery depends on your phone's battery settings and network, and is not guaranteed.</p></section>`;
 }
@@ -2710,6 +2710,7 @@ Object.assign(A,{
    try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub)await sub.unsubscribe()}catch(e){}
    P.on=false;P.id='';P.err='';P.count=0;rawSave();render();toast('Alerts are off');
  },
+ ntfyJump:()=>{const h=$('#nt-h');if(h)h.scrollIntoView({behavior:'smooth',block:'start'})},
  ntfyGo:()=>{go('profile');setTimeout(()=>{const e=$('#pu-h');if(e)e.scrollIntoView({behavior:'smooth',block:'center'})},80)}
 });
 {const _ai2=applyImport;applyImport=function(d,mode){const kp=S.push;const n=_ai2(d,mode);if(kp)S.push=kp;return n}}
