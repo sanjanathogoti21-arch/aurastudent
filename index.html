@@ -651,13 +651,13 @@ function fitOf(o){
 
 /* ---------- views ---------- */
 const NAV=[['today','Today','today'],['assistant','Aura assistant','chat'],['calendar','Calendar','cal'],['tasks','Tasks','tasks'],['captured','Captured','inbox'],['comms','Communities & Events','users'],['hacks','Hackathons','flag'],['plan','Smart plan','plan'],['templates','Study templates','tpl'],['notes','Notes to quiz','book'],['discover','Discover','disc'],['insights','Insights','chart'],['buddy','Study buddy','users'],['profile','Profile','user']];
-const MORE_VIEWS=['templates','notes','discover','insights','profile'];
+const MORE_VIEWS=['templates','notes','discover','insights'];
 function sideMoreClose(){UI.sideMore=false;const m=document.getElementById('sidemore');if(m)m.remove();const b=document.getElementById('sidemorebtn');if(b)b.setAttribute('aria-expanded','false')}
 function sideMoreOpen(){
   sideMoreClose();const b=document.getElementById('sidemorebtn');if(!b)return;UI.sideMore=true;b.setAttribute('aria-expanded','true');
   const pend=upcomingRems().length,item=k=>{const n=NAV.find(x=>x[0]===k);return `<button class="nav" role="menuitem" data-act="nav" data-arg="${k}" ${UI.view===k?'aria-current="page"':''}>${ico(n[2])}${n[1]}</button>`};
   const m=document.createElement('div');m.id='sidemore';m.className='moremenu';m.setAttribute('role','menu');m.setAttribute('aria-label','More');
-  m.innerHTML=item('templates')+item('notes')+item('discover')+item('insights')+item('profile')+`<button class="nav" role="menuitem" data-act="bell">${ico('bell')}Reminders${pend?`<span class="pill bad badge">${pend}</span>`:''}</button><button class="nav" role="menuitem" data-act="theme">${ico(isDark()?'sun':'moon')}${isDark()?'Light mode':'Dark mode'}</button>`;
+  m.innerHTML=item('templates')+item('notes')+item('discover')+item('insights')+`<button class="nav" role="menuitem" data-act="bell">${ico('bell')}Reminders${pend?`<span class="pill bad badge">${pend}</span>`:''}</button><button class="nav" role="menuitem" data-act="theme">${ico(isDark()?'sun':'moon')}${isDark()?'Light mode':'Dark mode'}</button>`;
   document.body.appendChild(m);
   const r=b.getBoundingClientRect(),h=m.offsetHeight;m.style.left=(r.left)+'px';m.style.width=Math.max(r.width,210)+'px';m.style.top=Math.max(8,Math.min(r.top-h-6,innerHeight-h-8))+'px';
 }
