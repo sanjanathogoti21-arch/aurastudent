@@ -2614,7 +2614,7 @@ const pushBase=()=>PUSH_SERVER.replace(/\/+$/,'');
 const b64uToU8=s=>{const p=s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4),r=atob(p),u=new Uint8Array(r.length);for(let i=0;i<r.length;i++)u[i]=r.charCodeAt(i);return u};
 const u8ToB64u=u=>{u=new Uint8Array(u);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const u8cat=(...a)=>{const o=new Uint8Array(a.reduce((n,x)=>n+x.length,0));let i=0;for(const x of a){o.set(x,i);i+=x.length}return o};
-const pushErr=e=>{const m=e&&e.message;if(e&&e.name==='NotAllowedError')return 'Edge shows the permission as allowed, but refused to open the push connection (NotAllowedError). Check Windows Settings > System > Notifications: notifications On, Do Not Disturb off, and Microsoft Edge switched on. Then close all Edge windows, reopen, and try again.';if(e&&e.name==='AbortError')return 'Your browser could not reach its push service. Chrome, Edge and Firefox work; Brave needs Settings > Privacy > Use Google services for push messaging turned on.';if(e&&e.name&&!/^(Error|TypeError)$/.test(e.name)&&m)return m+' ['+e.name+']';return(!m||m==='Failed to fetch'||m==='Load failed'||m==='NetworkError when attempting to fetch resource.')?'Could not reach the AuraStudent server. Check your connection and try again.':m};
+const pushErr=e=>{const m=e&&e.message;if(e&&e.name==='NotAllowedError')return 'The browser allows notifications but refused to open the push connection (NotAllowedError, push state: '+(e.pushState||'unknown')+'). Open Windows Settings > System > Notifications and switch on the entry named AuraStudent (an installed app has its own entry) as well as Microsoft Edge, turn Do Not Disturb off, then restart Edge. If it still fails, use the ntfy phone alerts below, or open AuraStudent in Chrome.';if(e&&e.name==='AbortError')return 'Your browser could not reach its push service. Chrome, Edge and Firefox work; Brave needs Settings > Privacy > Use Google services for push messaging turned on.';if(e&&e.name&&!/^(Error|TypeError)$/.test(e.name)&&m)return m+' ['+e.name+']';return(!m||m==='Failed to fetch'||m==='Load failed'||m==='NetworkError when attempting to fetch resource.')?'Could not reach the AuraStudent server. Check your connection and try again.':m};
 async function pushApi(path,body){
   let r;try{r=await fetch(pushBase()+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){throw new Error(pushErr(e))}
   let j={};try{j=await r.json()}catch(e){}
@@ -2643,7 +2643,20 @@ async function pushRegister(){
   const key=(await r.json()).key;if(!key)throw new Error('The server did not return a key.');
   let sub=await reg.pushManager.getSubscription();
   if(sub){const cur=sub.options&&sub.options.applicationServerKey;if(cur&&u8ToB64u(cur)!==key){await sub.unsubscribe();sub=null}}
-  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uToU8(key)});
+  if(!sub){
+    const opt={userVisibleOnly:true,applicationServerKey:b64uToU8(key)};
+    try{sub=await reg.pushManager.subscribe(opt)}
+    catch(e1){
+      /* a stale or half-made push registration is the usual cause: clear it, refresh the service worker and try once more */
+      let again=null;
+      try{const old=await reg.pushManager.getSubscription();if(old)await old.unsubscribe()}catch(x){}
+      try{await reg.update()}catch(x){}
+      await new Promise(r=>setTimeout(r,700));
+      try{again=await reg.pushManager.subscribe(opt)}catch(e2){
+        let ps='unknown';try{ps=await reg.pushManager.permissionState(opt)}catch(x){}
+        e2.pushState=ps;throw e2}
+      sub=again}
+  }
   const P=PU();if(!P.secret)P.secret=u8ToB64u(crypto.getRandomValues(new Uint8Array(24)));
   const id=(await pushApi('/register',{sub:sub.toJSON(),secret:P.secret})).id;
   return {id,sub};
@@ -2673,7 +2686,7 @@ function pushCard(){
   const P=PU(),on=P.on;try{if(!on&&Notification.permission==='granted'&&/Block|blocked|closed the permission/.test(P.err||''))P.err=''}catch(e){}
   return `<section class="card" aria-labelledby="pu-h"><header><h2 id="pu-h">Alerts when the app is closed</h2><span class="pill ${on?'ok':''}">${on?'On':'Off'}</span></header>
    <p class="sm muted">Get reminders as normal phone notifications, even when AuraStudent is closed or the screen is off. One tap, nothing to set up. Your reminder text is encrypted on your device, so the server only sees when to deliver it.</p>
-   ${on?`<div class="sm" style="margin-top:10px">${P.err?`<span style="color:var(--bad)">${esc(P.err)}</span>`:`${P.count} upcoming alert${P.count===1?'':'s'} scheduled${P.last?', updated '+ago(P.last):''}.`}</div>
+   ${on?`<div class="sm" style="margin-top:10px">${P.err?`<span style="color:var(--bad)">${esc(P.err)}</span> <button class="btn sm" data-act="ntfyJump">Use ntfy phone alerts instead</button>`:`${P.count} upcoming alert${P.count===1?'':'s'} scheduled${P.last?', updated '+ago(P.last):''}.`}</div>
     <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn pri" data-act="pushTest">Send a test</button><button class="btn" data-act="pushSyncNow">Refresh</button><button class="btn ghost" data-act="pushOff">Turn off</button></div>`
    :`<div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn pri" data-act="pushOn">Turn on alerts</button></div>${P.err?`<p class="sm" style="color:var(--bad);margin-top:8px">${esc(P.err)}</p><p class="sm muted" style="margin-top:6px">Browser alerts depend on a setting I cannot change from here. Phone alerts with the free ntfy app do not need browser permission and work with the screen off.</p><button class="btn sm" data-act="ntfyJump">Use ntfy phone alerts instead</button>`:''}`}
    <p class="sm faint" style="margin-top:10px" id="pu-diag">${(()=>{try{const perm='Notification' in window?Notification.permission:'not supported',app=(matchMedia('(display-mode: standalone)').matches||navigator.standalone)?'installed app':'browser tab',sw='serviceWorker' in navigator?(navigator.serviceWorker.controller?'active':'not active yet'):'not supported',pm='PushManager' in window?'yes':'no';return `Status: permission = ${perm}; running as ${app}; background service = ${sw}; push supported = ${pm}.`}catch(e){return ''}})()}</p>
